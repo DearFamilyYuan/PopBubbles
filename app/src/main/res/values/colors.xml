@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Soft sky blue: slightly deeper at the top, pale at the bottom -->
+    <color name="sky_top">#A6E0F7</color>
+    <color name="sky_bottom">#E3F6FD</color>
+</resources>
