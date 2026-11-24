@@ -186,10 +186,11 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         animalSoundIds[ANIMAL_FROG] = soundPool.load(context, R.raw.croak, 1)
         // Number voices: getIdentifier resolves against the active locale,
         // so res/raw-zh/num_N.wav wins on Chinese systems automatically.
+        // The resolved RESOURCE id must then be loaded into the SoundPool;
+        // numberSoundIds holds the SoundPool sample ids afterwards.
         for (i in 0 until NUMBER_COUNT) {
-            numberSoundIds[i] = resources.getIdentifier(
-                "num_" + (i + 1), "raw", context.packageName
-            )
+            val resId = resources.getIdentifier("num_" + (i + 1), "raw", context.packageName)
+            numberSoundIds[i] = if (resId != 0) soundPool.load(context, resId, 1) else 0
         }
         soundPool.setOnLoadCompleteListener { _, soundId, status ->
             if (status != 0) return@setOnLoadCompleteListener
