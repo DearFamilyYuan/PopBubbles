@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.media.AudioAttributes
@@ -28,7 +29,8 @@ import kotlin.random.Random
  *  - huge bubbles, popping happens on any drag OR a simple tap (generous
  *    hit box outside the visible circle), so random mashing still feels great
  *  - every pop gives particles + sound + vibration
- *  - special bubbles: animal faces play a synthesized animal sound, number
+ *  - special bubbles: 10 animal faces (cat/dog/duck/sheep/cow/pig/chicken/
+ *    horse/bird/frog) play a synthesized animal sound, number
  *    bubbles say the number aloud (TextToSpeech, degrading to pitched pops)
  *  - shadow bubbles drift faster but are just as safe to pop
  *  - a 10-minute session timer ends play on its own; MainActivity loops a
@@ -148,8 +150,11 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         .build()
     private var popSoundId = 0
     private var cheerSoundId = 0
-    private val animalSoundIds = IntArray(4)
+    private val animalSoundIds = IntArray(ANIMAL_COUNT)
     private var soundLoaded = false
+
+    /** Ensures the very first spawn batch contains an animal bubble. */
+    private var animalSeen = false
 
     /** Speaks the number on number bubbles; null until (and unless) TTS is up. */
     private var tts: TextToSpeech? = null
@@ -167,6 +172,12 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         animalSoundIds[ANIMAL_DOG] = soundPool.load(context, R.raw.bark, 1)
         animalSoundIds[ANIMAL_DUCK] = soundPool.load(context, R.raw.quack, 1)
         animalSoundIds[ANIMAL_SHEEP] = soundPool.load(context, R.raw.baa, 1)
+        animalSoundIds[ANIMAL_COW] = soundPool.load(context, R.raw.moo, 1)
+        animalSoundIds[ANIMAL_PIG] = soundPool.load(context, R.raw.oink, 1)
+        animalSoundIds[ANIMAL_CHICKEN] = soundPool.load(context, R.raw.cluck, 1)
+        animalSoundIds[ANIMAL_HORSE] = soundPool.load(context, R.raw.neigh, 1)
+        animalSoundIds[ANIMAL_BIRD] = soundPool.load(context, R.raw.chirp, 1)
+        animalSoundIds[ANIMAL_FROG] = soundPool.load(context, R.raw.croak, 1)
         soundPool.setOnLoadCompleteListener { _, _, status -> soundLoaded = status == 0 }
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -285,9 +296,20 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         repeat(count) {
             if (bubbles.size >= MAX_BUBBLES) return@repeat
             val base = minOf(w, h)
-            val kind = pickKind()
+            var kind = pickKind()
+            // The very first bubble batch always includes an animal, so kids
+            // meet one the moment the game starts.
+            if (!animalSeen) {
+                kind = KIND_ANIMAL
+                animalSeen = true
+            }
             val r = base * (0.10f + Random.nextFloat() * 0.05f)
-            val color = palette[Random.nextInt(palette.size)]
+            val animal = Random.nextInt(ANIMAL_COUNT)
+            val color = when (kind) {
+                KIND_ANIMAL -> ANIMAL_COLORS[animal]
+                KIND_SHADOW -> 0xFF37474F.toInt()
+                else -> palette[Random.nextInt(palette.size)]
+            }
             val speed = h * (0.09f + Random.nextFloat() * 0.08f)
             val vy = if (kind == KIND_SHADOW) speed * 1.45f else speed
             bubbles += Bubble(
@@ -297,8 +319,8 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 vy = vy,
                 r = r,
                 kind = kind,
-                color = if (kind == KIND_SHADOW) 0xFF37474F.toInt() else color,
-                animal = Random.nextInt(4),
+                color = color,
+                animal = animal,
                 number = 1 + Random.nextInt(10),
                 wobPhase = Random.nextFloat() * Math.PI.toFloat() * 2f,
                 wobAmp = w * (0.02f + Random.nextFloat() * 0.03f),
@@ -310,9 +332,9 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private fun pickKind(): Int {
         val roll = Random.nextInt(100)
         return when {
-            roll < 55 -> KIND_NORMAL
-            roll < 70 -> KIND_SHADOW
-            roll < 85 -> KIND_ANIMAL
+            roll < 20 -> KIND_NORMAL
+            roll < 30 -> KIND_SHADOW
+            roll < 85 -> KIND_ANIMAL // animals are the star: 55%
             else -> KIND_NUMBER
         }
     }
@@ -388,7 +410,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
     private fun playAnimal(animal: Int) {
         if (soundLoaded && animal in animalSoundIds.indices) {
-            soundPool.play(animalSoundIds[animal], 0.9f, 0.9f, 1, 0, 1f)
+            soundPool.play(animalSoundIds[animal], 1f, 1f, 1, 0, 1f)
         }
     }
 
@@ -519,34 +541,204 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         // rim + highlight read as "soap bubble"
         canvas.drawCircle(0f, 0f, b.r, rimPaint)
+        canvas.drawCircle(0f, 0f, b.r, strokePaint)
         fillPaint.color = 0x66FFFFFF
         canvas.drawOval(
             RectF(-b.r * 0.55f, -b.r * 0.65f, -b.r * 0.05f, -b.r * 0.30f), fillPaint
         )
 
         when (b.kind) {
-            KIND_ANIMAL -> drawAnimalFace(canvas, b.r)
+            KIND_ANIMAL -> drawAnimalFace(canvas, b.r, b.animal)
             KIND_NUMBER -> drawNumber(canvas, b.r, b.number)
         }
 
         canvas.restore()
     }
 
-    /** Cute face so kids know this bubble makes a sound. */
-    private fun drawAnimalFace(canvas: Canvas, r: Float) {
+    /**
+     * Distinct cartoon face per animal (fixed body color + silhouette
+     * features) so kids can tell all ten species apart at a glance.
+     */
+    private fun drawAnimalFace(canvas: Canvas, r: Float, animal: Int) {
+        when (animal) {
+            ANIMAL_CAT -> {
+                // pointy ears
+                fillPaint.color = 0xFFF57C00.toInt()
+                tri(canvas, -r * 0.78f, -r * 0.40f, -r * 0.58f, -r * 0.98f, -r * 0.16f, -r * 0.68f)
+                tri(canvas, r * 0.78f, -r * 0.40f, r * 0.58f, -r * 0.98f, r * 0.16f, -r * 0.68f)
+                eyes(canvas, r)
+                smileMouth(canvas, r)
+                // whiskers
+                arcPaint.strokeWidth = r * 0.05f
+                arcPaint.color = 0xDD263238.toInt()
+                canvas.drawLine(-r * 0.94f, -r * 0.06f, -r * 0.46f, -r * 0.02f, arcPaint)
+                canvas.drawLine(-r * 0.94f, r * 0.10f, -r * 0.46f, r * 0.10f, arcPaint)
+                canvas.drawLine(-r * 0.90f, r * 0.26f, -r * 0.46f, r * 0.20f, arcPaint)
+                canvas.drawLine(r * 0.94f, -r * 0.06f, r * 0.46f, -r * 0.02f, arcPaint)
+                canvas.drawLine(r * 0.94f, r * 0.10f, r * 0.46f, r * 0.10f, arcPaint)
+                canvas.drawLine(r * 0.90f, r * 0.26f, r * 0.46f, r * 0.20f, arcPaint)
+                blush(canvas, r, y = 0.34f)
+            }
+
+            ANIMAL_DOG -> {
+                // floppy ears hanging at the sides
+                fillPaint.color = 0xFF5D4037.toInt()
+                canvas.drawOval(RectF(-r * 0.98f, -r * 0.60f, -r * 0.52f, r * 0.30f), fillPaint)
+                canvas.drawOval(RectF(r * 0.52f, -r * 0.60f, r * 0.98f, r * 0.30f), fillPaint)
+                eyes(canvas, r, dy = -0.20f)
+                // dark nose, philtrum and mouth
+                fillPaint.color = 0xFF263238.toInt()
+                canvas.drawOval(RectF(-r * 0.16f, -r * 0.04f, r * 0.16f, r * 0.22f), fillPaint)
+                arcPaint.strokeWidth = r * 0.07f
+                arcPaint.color = 0xDD263238.toInt()
+                canvas.drawLine(0f, r * 0.22f, 0f, r * 0.34f, arcPaint)
+                canvas.drawArc(RectF(-r * 0.26f, r * 0.18f, r * 0.26f, r * 0.50f), 30f, 120f, false, arcPaint)
+            }
+
+            ANIMAL_DUCK -> {
+                eyes(canvas, r, dy = -0.30f, gap = 0.34f)
+                // flat orange beak with a mouth line
+                fillPaint.color = 0xFFFF8F00.toInt()
+                canvas.drawOval(RectF(-r * 0.42f, 0f, r * 0.42f, r * 0.34f), fillPaint)
+                arcPaint.strokeWidth = r * 0.05f
+                arcPaint.color = 0xE66D4C00.toInt()
+                canvas.drawOval(RectF(-r * 0.42f, 0f, r * 0.42f, r * 0.34f), arcPaint)
+                canvas.drawLine(-r * 0.36f, r * 0.17f, r * 0.36f, r * 0.17f, arcPaint)
+            }
+
+            ANIMAL_SHEEP -> {
+                // fluffy wool over the head (white circles with grey outline)
+                fillPaint.color = 0xFFFFFFFF.toInt()
+                arcPaint.strokeWidth = r * 0.05f
+                arcPaint.color = 0xFFB0BEC5.toInt()
+                canvas.drawCircle(-r * 0.45f, -r * 0.60f, r * 0.30f, fillPaint)
+                canvas.drawCircle(-r * 0.45f, -r * 0.60f, r * 0.30f, arcPaint)
+                canvas.drawCircle(0f, -r * 0.76f, r * 0.32f, fillPaint)
+                canvas.drawCircle(0f, -r * 0.76f, r * 0.32f, arcPaint)
+                canvas.drawCircle(r * 0.45f, -r * 0.60f, r * 0.30f, fillPaint)
+                canvas.drawCircle(r * 0.45f, -r * 0.60f, r * 0.30f, arcPaint)
+                eyes(canvas, r, dy = -0.08f, gap = 0.30f)
+                smileMouth(canvas, r)
+                blush(canvas, r, y = 0.24f)
+            }
+
+            ANIMAL_COW -> {
+                // black patch + horns
+                fillPaint.color = 0xFF37474F.toInt()
+                canvas.drawOval(RectF(r * 0.10f, -r * 0.88f, r * 0.80f, -r * 0.34f), fillPaint)
+                fillPaint.color = 0xFFD7CCC8.toInt()
+                canvas.drawCircle(-r * 0.66f, -r * 0.74f, r * 0.14f, fillPaint)
+                canvas.drawCircle(r * 0.66f, -r * 0.74f, r * 0.14f, fillPaint)
+                eyes(canvas, r, dy = -0.28f, gap = 0.34f)
+                // pink muzzle with nostrils
+                fillPaint.color = 0xFFF8BBD0.toInt()
+                canvas.drawOval(RectF(-r * 0.52f, r * 0.02f, r * 0.52f, r * 0.58f), fillPaint)
+                fillPaint.color = 0xFF263238.toInt()
+                canvas.drawOval(RectF(-r * 0.30f, r * 0.18f, -r * 0.14f, r * 0.34f), fillPaint)
+                canvas.drawOval(RectF(r * 0.14f, r * 0.18f, r * 0.30f, r * 0.34f), fillPaint)
+            }
+
+            ANIMAL_PIG -> {
+                // ears
+                fillPaint.color = 0xFFEC407A.toInt()
+                tri(canvas, -r * 0.80f, -r * 0.42f, -r * 0.52f, -r * 0.95f, -r * 0.14f, -r * 0.66f)
+                tri(canvas, r * 0.80f, -r * 0.42f, r * 0.52f, -r * 0.95f, r * 0.14f, -r * 0.66f)
+                eyes(canvas, r, dy = -0.24f)
+                // big snout with nostrils
+                fillPaint.color = 0xFFD81B60.toInt()
+                canvas.drawOval(RectF(-r * 0.40f, r * 0.02f, r * 0.40f, r * 0.44f), fillPaint)
+                fillPaint.color = 0xFF263238.toInt()
+                canvas.drawOval(RectF(-r * 0.24f, r * 0.15f, -r * 0.10f, r * 0.31f), fillPaint)
+                canvas.drawOval(RectF(r * 0.10f, r * 0.15f, r * 0.24f, r * 0.31f), fillPaint)
+            }
+
+            ANIMAL_CHICKEN -> {
+                // red comb
+                fillPaint.color = 0xFFE53935.toInt()
+                canvas.drawCircle(-r * 0.26f, -r * 0.82f, r * 0.16f, fillPaint)
+                canvas.drawCircle(0f, -r * 0.92f, r * 0.17f, fillPaint)
+                canvas.drawCircle(r * 0.26f, -r * 0.82f, r * 0.16f, fillPaint)
+                eyes(canvas, r, dy = -0.18f, gap = 0.30f)
+                // orange beak + wattle
+                fillPaint.color = 0xFFFF8F00.toInt()
+                tri(canvas, 0f, r * 0.46f, -r * 0.24f, r * 0.08f, r * 0.24f, r * 0.08f)
+                fillPaint.color = 0xFFE53935.toInt()
+                canvas.drawCircle(0f, r * 0.58f, r * 0.10f, fillPaint)
+            }
+
+            ANIMAL_HORSE -> {
+                // ears + dark mane across the top
+                fillPaint.color = 0xFF6D4C41.toInt()
+                tri(canvas, -r * 0.74f, -r * 0.48f, -r * 0.58f, -r * 0.96f, -r * 0.26f, -r * 0.72f)
+                tri(canvas, r * 0.74f, -r * 0.48f, r * 0.58f, -r * 0.96f, r * 0.26f, -r * 0.72f)
+                fillPaint.color = 0xFF3E2723.toInt()
+                canvas.drawOval(RectF(-r * 0.30f, -r * 0.96f, r * 0.30f, -r * 0.58f), fillPaint)
+                eyes(canvas, r, dy = -0.16f, gap = 0.36f)
+                // long light muzzle with nostrils
+                fillPaint.color = 0xFFD7CCC8.toInt()
+                canvas.drawOval(RectF(-r * 0.40f, r * 0.12f, r * 0.40f, r * 0.66f), fillPaint)
+                fillPaint.color = 0xFF263238.toInt()
+                canvas.drawOval(RectF(-r * 0.24f, r * 0.28f, -r * 0.10f, r * 0.42f), fillPaint)
+                canvas.drawOval(RectF(r * 0.10f, r * 0.28f, r * 0.24f, r * 0.42f), fillPaint)
+            }
+
+            ANIMAL_BIRD -> {
+                eyes(canvas, r, dy = -0.18f, gap = 0.34f, size = 0.10f)
+                // small pointy beak
+                fillPaint.color = 0xFFFF8F00.toInt()
+                tri(canvas, 0f, r * 0.42f, -r * 0.20f, r * 0.06f, r * 0.20f, r * 0.06f)
+                blush(canvas, r, y = 0.06f)
+            }
+
+            ANIMAL_FROG -> {
+                // big eyes sitting on top of the head
+                fillPaint.color = 0xFFFFFFFF.toInt()
+                canvas.drawCircle(-r * 0.45f, -r * 0.62f, r * 0.30f, fillPaint)
+                canvas.drawCircle(r * 0.45f, -r * 0.62f, r * 0.30f, fillPaint)
+                fillPaint.color = 0xFF263238.toInt()
+                canvas.drawCircle(-r * 0.42f, -r * 0.60f, r * 0.13f, fillPaint)
+                canvas.drawCircle(r * 0.42f, -r * 0.60f, r * 0.13f, fillPaint)
+                // wide smile
+                arcPaint.strokeWidth = r * 0.10f
+                arcPaint.color = 0xDD263238.toInt()
+                canvas.drawArc(RectF(-r * 0.62f, -r * 0.20f, r * 0.62f, r * 0.50f), 20f, 140f, false, arcPaint)
+            }
+        }
+    }
+
+    private fun tri(
+        canvas: Canvas,
+        x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float
+    ) {
+        val p = Path()
+        p.moveTo(x1, y1)
+        p.lineTo(x2, y2)
+        p.lineTo(x3, y3)
+        p.close()
+        canvas.drawPath(p, fillPaint)
+    }
+
+    private fun eyes(
+        canvas: Canvas, r: Float,
+        dy: Float = -0.15f, gap: Float = 0.32f, size: Float = 0.09f
+    ) {
         fillPaint.color = 0xFF263238.toInt()
-        canvas.drawCircle(-r * 0.32f, -r * 0.12f, r * 0.09f, fillPaint)
-        canvas.drawCircle(r * 0.32f, -r * 0.12f, r * 0.09f, fillPaint)
-        // smile
+        canvas.drawCircle(-r * gap, r * dy, r * size, fillPaint)
+        canvas.drawCircle(r * gap, r * dy, r * size, fillPaint)
+    }
+
+    private fun smileMouth(canvas: Canvas, r: Float) {
         arcPaint.strokeWidth = r * 0.09f
         arcPaint.color = 0xDD263238.toInt()
         canvas.drawArc(
             RectF(-r * 0.34f, -r * 0.10f, r * 0.34f, r * 0.42f), 30f, 120f, false, arcPaint
         )
-        // blush
+    }
+
+    private fun blush(canvas: Canvas, r: Float, y: Float) {
         fillPaint.color = 0x55FF8A80
-        canvas.drawCircle(-r * 0.55f, r * 0.18f, r * 0.12f, fillPaint)
-        canvas.drawCircle(r * 0.55f, r * 0.18f, r * 0.12f, fillPaint)
+        canvas.drawCircle(-r * 0.58f, r * y, r * 0.12f, fillPaint)
+        canvas.drawCircle(r * 0.58f, r * y, r * 0.12f, fillPaint)
     }
 
     private fun drawNumber(canvas: Canvas, r: Float, n: Int) {
@@ -618,6 +810,27 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         const val ANIMAL_DOG = 1
         const val ANIMAL_DUCK = 2
         const val ANIMAL_SHEEP = 3
+        const val ANIMAL_COW = 4
+        const val ANIMAL_PIG = 5
+        const val ANIMAL_CHICKEN = 6
+        const val ANIMAL_HORSE = 7
+        const val ANIMAL_BIRD = 8
+        const val ANIMAL_FROG = 9
+        const val ANIMAL_COUNT = 10
+
+        /** Fixed body color per animal, so each species is recognizable. */
+        val ANIMAL_COLORS = intArrayOf(
+            0xFFFF9800.toInt(), // cat: orange
+            0xFF8D6E63.toInt(), // dog: brown
+            0xFFFFEE58.toInt(), // duck: yellow
+            0xFFF5F5F5.toInt(), // sheep: white
+            0xFFF5F5F5.toInt(), // cow: white
+            0xFFF48FB1.toInt(), // pig: pink
+            0xFFFFE0B2.toInt(), // chicken: cream
+            0xFFA1887F.toInt(), // horse: taupe
+            0xFF4FC3F7.toInt(), // bird: sky blue
+            0xFF66BB6A.toInt()  // frog: green
+        )
 
         val NUMBER_WORDS = arrayOf(
             "one", "two", "three", "four", "five",
