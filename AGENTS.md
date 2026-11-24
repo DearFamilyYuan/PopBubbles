@@ -69,6 +69,15 @@ that it builds from AOSP APIs alone.
 
   (This machine's default `JAVA_HOME` points at Java 8; override it.)
 
+### 5. Audio assets must be licensed for redistribution
+
+Every non-synthesized sound in `app/src/main/res/raw/` must come from a
+source that allows redistribution inside this app (Mixkit License, CC0,
+CC-BY, public domain). Record origin + license in the `SOURCES` table of
+`scripts/fetch_animal_sounds.py` and in README's "Sound credits" table
+whenever an audio asset is added or replaced. Do not commit sounds with
+unclear or research-only licenses.
+
 ## Workflow
 
 1. Make changes; keep commits focused and messages in English.

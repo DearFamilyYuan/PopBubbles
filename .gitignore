@@ -3,6 +3,9 @@
 build/
 app/build/
 
+# Downloaded audio source cache (regenerable by scripts/)
+.sound_cache/
+
 # Local machine config
 local.properties
 .idea/
