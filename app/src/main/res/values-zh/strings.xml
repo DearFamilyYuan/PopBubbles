@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 数字泡泡念出的中文数字（跟随系统/应用语言自动选择） -->
+    <string name="num_1">一</string>
+    <string name="num_2">二</string>
+    <string name="num_3">三</string>
+    <string name="num_4">四</string>
+    <string name="num_5">五</string>
+    <string name="num_6">六</string>
+    <string name="num_7">七</string>
+    <string name="num_8">八</string>
+    <string name="num_9">九</string>
+    <string name="num_10">十</string>
+</resources>

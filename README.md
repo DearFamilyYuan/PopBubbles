@@ -25,8 +25,11 @@ still feels great.
     pig, chicken, horse, bird, frog), each with its own fixed body color,
     ears/beak/snout features and a synthesized animal sound when popped
   - **number** — big numerals 1–10; popping one shows the numeral floating
-    away and speaks the number aloud (TextToSpeech, degrades to a pitched
-    pop when no TTS engine is available)
+    away and speaks the number aloud — the word follows the system / per-app
+    language through resource qualifiers (`values` = English one…ten,
+    `values-zh` = 中文 一…十), with the TTS voice set to match (falls back to
+    the other language if its data is missing, or to a pitched pop when no
+    TTS engine is available)
 - Built for small hands: huge bubbles, popping registers on any tap or drag,
   and the hit box extends well past the visible circle, so mis-pokes still
   pop

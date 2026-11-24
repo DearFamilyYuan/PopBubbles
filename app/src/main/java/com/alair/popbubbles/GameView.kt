@@ -31,7 +31,8 @@ import kotlin.random.Random
  *  - every pop gives particles + sound + vibration
  *  - special bubbles: 10 animal faces (cat/dog/duck/sheep/cow/pig/chicken/
  *    horse/bird/frog) play a synthesized animal sound, number
- *    bubbles say the number aloud (TextToSpeech, degrading to pitched pops)
+ *    bubbles say the number aloud in the system language (words live in
+ *    values/values-zh; TextToSpeech, degrading to pitched pops)
  *  - shadow bubbles drift faster but are just as safe to pop
  *  - a 10-minute session timer ends play on its own; MainActivity loops a
  *    gentle voice reminder afterward (screen-time management for parents)
@@ -180,10 +181,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         animalSoundIds[ANIMAL_FROG] = soundPool.load(context, R.raw.croak, 1)
         soundPool.setOnLoadCompleteListener { _, _, status -> soundLoaded = status == 0 }
         tts = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                ttsReady = tts?.setLanguage(Locale.US) != TextToSpeech.LANG_MISSING_DATA &&
-                    tts?.setLanguage(Locale.US) != TextToSpeech.LANG_NOT_SUPPORTED
-            }
+            ttsReady = status == TextToSpeech.SUCCESS
         }
     }
 
@@ -416,10 +414,24 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
     private fun speakNumber(n: Int) {
         val engine = tts
-        if (ttsReady && engine != null && n in 1..10) {
-            engine.speak(NUMBER_WORDS[n - 1], TextToSpeech.QUEUE_ADD, null, "pop$n")
+        if (!ttsReady || engine == null || n !in 1..NUMBER_RES.size) return
+        // The word itself comes from res (values / values-zh), so it follows
+        // the system / per-app language automatically.
+        val word = resources.getString(NUMBER_RES[n - 1])
+        // TTS is not a resource system: it must be told which voice to use.
+        // Follow the system language; if the engine has no data for it,
+        // fall back to the other language; with no usable voice at all stay
+        // silent (the pitched pop already played).
+        val zh = Locale.getDefault().language.equals("zh", ignoreCase = true)
+        val wanted = if (zh) Locale.CHINA else Locale.US
+        val fallback = if (zh) Locale.US else Locale.CHINA
+        val chosen = when {
+            engine.isLanguageAvailable(wanted) >= 0 -> wanted
+            engine.isLanguageAvailable(fallback) >= 0 -> fallback
+            else -> return
         }
-        // TTS missing / still loading: the pitched pop above already played.
+        engine.language = chosen
+        engine.speak(word, TextToSpeech.QUEUE_ADD, null, "pop$n")
     }
 
     private fun segCircle(
@@ -832,9 +844,10 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             0xFF66BB6A.toInt()  // frog: green
         )
 
-        val NUMBER_WORDS = arrayOf(
-            "one", "two", "three", "four", "five",
-            "six", "seven", "eight", "nine", "ten"
+        /** Number-bubble words; localized through values/values-zh strings. */
+        val NUMBER_RES = intArrayOf(
+            R.string.num_1, R.string.num_2, R.string.num_3, R.string.num_4, R.string.num_5,
+            R.string.num_6, R.string.num_7, R.string.num_8, R.string.num_9, R.string.num_10
         )
     }
 }
