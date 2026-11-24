@@ -25,11 +25,10 @@ still feels great.
     pig, chicken, horse, bird, frog), each with its own fixed body color,
     ears/beak/snout features and a synthesized animal sound when popped
   - **number** — big numerals 1–10; popping one shows the numeral floating
-    away and speaks the number aloud — the word follows the system / per-app
-    language through resource qualifiers (`values` = English one…ten,
-    `values-zh` = 中文 一…十), with the TTS voice set to match (falls back to
-    the other language if its data is missing, or to a pitched pop when no
-    TTS engine is available)
+    away and speaks the number aloud from bundled voice clips — resource
+    qualifiers pick the language (`res/raw` = English one…ten,
+    `res/raw-zh` = 中文 一…十), with no device TTS engine involved; a
+    pitched pop is the fallback when a clip is unavailable
 - Built for small hands: huge bubbles, popping registers on any tap or drag,
   and the hit box extends well past the visible circle, so mis-pokes still
   pop
@@ -43,6 +42,10 @@ still feels great.
     (mono 44.1 kHz, silence-trimmed, peak −1.5 dBFS, capped at 3 s) by
     `scripts/fetch_animal_sounds.py` — see the SOURCES table there and the
     credits below
+  - `num_1…num_10.wav` are spoken-number clips generated with edge-tts
+    (child voices `zh-CN-XiaoyiNeural` for `res/raw-zh/`, `en-US-AnaNeural`
+    for `res/raw/`) by `scripts/gen_numbers.py` — chosen by the locale
+    resource rule instead of the (unreliable) device TTS engine
   - the two short `timer_notice*.wav` voice prompts were produced with a
     TTS tool
 - Immersive fullscreen, portrait-only, survives rotation / dark-mode /
@@ -88,9 +91,11 @@ app/src/main/java/com/alair/popbubbles/
   GameView.kt        # game loop, bubble physics, rendering, TTS
   MainActivity.kt    # fullscreen host + reminder-notice playback
   SplashActivity.kt  # brief "Created By Alair" splash
-app/src/main/res/raw/   # sound effects (wav)
+app/src/main/res/raw/       # English sound effects + number voices (wav)
+app/src/main/res/raw-zh/    # Chinese number voices (wav, zh* locales)
 scripts/gen_sounds.py   # regenerates pop/cheer wav files (synth)
 scripts/fetch_animal_sounds.py  # downloads + normalizes the 10 animal recordings
+scripts/gen_numbers.py  # regenerates the 20 spoken-number clips (edge-tts)
 ```
 
 ## Sound credits
@@ -110,8 +115,10 @@ The ten animal sounds are real recordings (all free for commercial use):
 | `chirp.wav` | Little bird calling chirp | [Mixkit #23](https://mixkit.co/free-sound-effects/animals/) | Mixkit License |
 | `croak.wav` | Frog croaking sound effect | [freesound 354132](https://freesound.org/people/betterchinese/sounds/354132/) | CC0 |
 
-`pop.wav`, `cheer.wav` and the `timer_notice*.wav` prompts are not covered
-by this table (script-synthesized / TTS-generated as described above).
+`pop.wav`, `cheer.wav`, the `timer_notice*.wav` prompts and the
+`num_*.wav` spoken numbers are not covered by this table (script-synthesized
+or TTS-generated as described above; regenerate with the scripts in
+`scripts/`).
 
 ## License
 

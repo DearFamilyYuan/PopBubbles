@@ -10,7 +10,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.media.AudioAttributes
 import android.media.SoundPool
-import android.speech.tts.TextToSpeech
 import android.view.Choreographer
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -30,9 +29,10 @@ import kotlin.random.Random
  *    hit box outside the visible circle), so random mashing still feels great
  *  - every pop gives particles + sound + vibration
  *  - special bubbles: 10 animal faces (cat/dog/duck/sheep/cow/pig/chicken/
- *    horse/bird/frog) play a synthesized animal sound, number
- *    bubbles say the number aloud in the system language (words live in
- *    values/values-zh; TextToSpeech, degrading to pitched pops)
+ *    horse/bird/frog) play a real animal recording, number bubbles say the
+ *    number aloud from bundled edge-tts clips (res/raw = English one…ten,
+ *    res/raw-zh = Chinese 一…十, picked by the locale resource rule;
+ *    a pitched pop is the fallback when a clip is unavailable)
  *  - shadow bubbles drift faster but are just as safe to pop
  *  - a 10-minute session timer ends play on its own; MainActivity loops a
  *    gentle voice reminder afterward (screen-time management for parents)
@@ -154,12 +154,17 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private val animalSoundIds = IntArray(ANIMAL_COUNT)
     private var soundLoaded = false
 
+    /**
+     * Number voices are bundled recordings, NOT the device TTS engine
+     * (device engines frequently lack Chinese voice data). Resource
+     * qualifiers pick the language: res/raw = English (default),
+     * res/raw-zh = Chinese for zh* locales.
+     */
+    private val numberSoundIds = IntArray(NUMBER_COUNT)
+    private val numberReady = BooleanArray(NUMBER_COUNT)
+
     /** Ensures the very first spawn batch contains an animal bubble. */
     private var animalSeen = false
-
-    /** Speaks the number on number bubbles; null until (and unless) TTS is up. */
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
 
     init {
         // Long-press must be swallowed: no context menu, no text selection popups.
@@ -179,9 +184,19 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         animalSoundIds[ANIMAL_HORSE] = soundPool.load(context, R.raw.neigh, 1)
         animalSoundIds[ANIMAL_BIRD] = soundPool.load(context, R.raw.chirp, 1)
         animalSoundIds[ANIMAL_FROG] = soundPool.load(context, R.raw.croak, 1)
-        soundPool.setOnLoadCompleteListener { _, _, status -> soundLoaded = status == 0 }
-        tts = TextToSpeech(context) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
+        // Number voices: getIdentifier resolves against the active locale,
+        // so res/raw-zh/num_N.wav wins on Chinese systems automatically.
+        for (i in 0 until NUMBER_COUNT) {
+            numberSoundIds[i] = resources.getIdentifier(
+                "num_" + (i + 1), "raw", context.packageName
+            )
+        }
+        soundPool.setOnLoadCompleteListener { _, soundId, status ->
+            if (status != 0) return@setOnLoadCompleteListener
+            soundLoaded = true
+            for (i in numberSoundIds.indices) {
+                if (numberSoundIds[i] == soundId) numberReady[i] = true
+            }
         }
     }
 
@@ -197,9 +212,6 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     override fun onDetachedFromWindow() {
         running = false
         Choreographer.getInstance().removeFrameCallback(this)
-        tts?.shutdown()
-        tts = null
-        ttsReady = false
         super.onDetachedFromWindow()
     }
 
@@ -386,8 +398,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         when (b.kind) {
             KIND_ANIMAL -> playAnimal(b.animal)
             KIND_NUMBER -> {
-                playPop(0.75f + b.number * 0.05f)
-                speakNumber(b.number)
+                playNumber(b.number)
                 floatTexts += FloatText(
                     bx, b.y, 1.2f, b.number.toString(),
                     palette[(b.number - 1) % palette.size]
@@ -412,26 +423,16 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         }
     }
 
-    private fun speakNumber(n: Int) {
-        val engine = tts
-        if (!ttsReady || engine == null || n !in 1..NUMBER_RES.size) return
-        // The word itself comes from res (values / values-zh), so it follows
-        // the system / per-app language automatically.
-        val word = resources.getString(NUMBER_RES[n - 1])
-        // TTS is not a resource system: it must be told which voice to use.
-        // Follow the system language; if the engine has no data for it,
-        // fall back to the other language; with no usable voice at all stay
-        // silent (the pitched pop already played).
-        val zh = Locale.getDefault().language.equals("zh", ignoreCase = true)
-        val wanted = if (zh) Locale.CHINA else Locale.US
-        val fallback = if (zh) Locale.US else Locale.CHINA
-        val chosen = when {
-            engine.isLanguageAvailable(wanted) >= 0 -> wanted
-            engine.isLanguageAvailable(fallback) >= 0 -> fallback
-            else -> return
+    private fun playNumber(n: Int) {
+        val idx = n - 1
+        val played = idx in numberSoundIds.indices &&
+            numberReady[idx] &&
+            soundLoaded &&
+            soundPool.play(numberSoundIds[idx], 1f, 1f, 1, 0, 1f) != 0
+        if (!played) {
+            // Voice missing / not loaded yet: pitched pop keeps feedback alive.
+            playPop(0.75f + n * 0.05f)
         }
-        engine.language = chosen
-        engine.speak(word, TextToSpeech.QUEUE_ADD, null, "pop$n")
     }
 
     private fun segCircle(
@@ -844,10 +845,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             0xFF66BB6A.toInt()  // frog: green
         )
 
-        /** Number-bubble words; localized through values/values-zh strings. */
-        val NUMBER_RES = intArrayOf(
-            R.string.num_1, R.string.num_2, R.string.num_3, R.string.num_4, R.string.num_5,
-            R.string.num_6, R.string.num_7, R.string.num_8, R.string.num_9, R.string.num_10
-        )
+        /** Bundled number voices (res/raw = en, res/raw-zh = zh). */
+        const val NUMBER_COUNT = 10
     }
 }

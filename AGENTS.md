@@ -76,7 +76,9 @@ source that allows redistribution inside this app (Mixkit License, CC0,
 CC-BY, public domain). Record origin + license in the `SOURCES` table of
 `scripts/fetch_animal_sounds.py` and in README's "Sound credits" table
 whenever an audio asset is added or replaced. Do not commit sounds with
-unclear or research-only licenses.
+unclear or research-only licenses. Script-generated audio (edge-tts voice
+clips from `scripts/gen_numbers.py`, synth from `scripts/gen_sounds.py`)
+must name the voice/generator in its script header so it stays reproducible.
 
 ## Workflow
 

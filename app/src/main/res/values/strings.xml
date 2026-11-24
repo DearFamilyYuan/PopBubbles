@@ -2,16 +2,4 @@
 <resources>
     <string name="app_name">Pop Bubbles</string>
     <string name="created_by">Created By Alair</string>
-
-    <!-- Number-bubble words (default = English; values-zh overrides) -->
-    <string name="num_1">one</string>
-    <string name="num_2">two</string>
-    <string name="num_3">three</string>
-    <string name="num_4">four</string>
-    <string name="num_5">five</string>
-    <string name="num_6">six</string>
-    <string name="num_7">seven</string>
-    <string name="num_8">eight</string>
-    <string name="num_9">nine</string>
-    <string name="num_10">ten</string>
 </resources>
