@@ -5,8 +5,8 @@ Guidelines for AI agents and contributors to this repository.
 ## Project overview
 
 Pop Bubbles is a small Android game: pure Kotlin, custom `View` rendering,
-zero third-party dependencies, no network access. Build with Gradle 8.x /
-AGP 8.5.2 / JDK 17 (JDK 11+ required).
+zero third-party dependencies, no network access. Build with the included
+Gradle wrapper (Gradle 8.9 / AGP 8.5.2, JDK 17 recommended).
 
 - Game loop and rendering: `app/src/main/java/com/alair/popbubbles/GameView.kt`
 - Activities: `MainActivity.kt`, `SplashActivity.kt`
@@ -64,10 +64,10 @@ that it builds from AOSP APIs alone.
 - Verify before pushing:
 
   ```bash
-  JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 gradle assembleDebug
+  JAVA_HOME=<jdk17+> ./gradlew assembleDebug
   ```
 
-  (This machine's default `JAVA_HOME` points at Java 8; override it.)
+  (Use any JDK 17+; set `JAVA_HOME` if the system default is older.)
 
 ### 5. Audio assets must be licensed for redistribution
 

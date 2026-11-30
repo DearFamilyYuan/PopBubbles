@@ -55,12 +55,16 @@ still feels great.
 ## Building
 
 Open the project in Android Studio (Hedgehog or newer) and run, or build from
-the command line with a local Gradle 8.x install:
+the command line with the included Gradle wrapper (JDK 17+):
 
 ```bash
-JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 gradle assembleDebug
+./gradlew assembleDebug
 # APK: app/build/outputs/apk/debug/PopBubbles-debug.apk
 ```
+
+No prebuilt APK? Download the signed release from the
+[Releases](https://github.com/DearFamilyYuan/PopBubbles/releases) page and
+sideload it — no build environment needed.
 
 Install on a device:
 
@@ -88,7 +92,7 @@ RELEASE_KEY_PASSWORD=...
 
 ```
 app/src/main/java/com/alair/popbubbles/
-  GameView.kt        # game loop, bubble physics, rendering, TTS
+  GameView.kt        # game loop, bubble physics, rendering, pop feedback
   MainActivity.kt    # fullscreen host + reminder-notice playback
   SplashActivity.kt  # brief "Created By Alair" splash
 app/src/main/res/raw/       # English sound effects + number voices (wav)
@@ -116,9 +120,10 @@ The ten animal sounds are real recordings (all free for commercial use):
 | `croak.wav` | Frog croaking sound effect | [freesound 354132](https://freesound.org/people/betterchinese/sounds/354132/) | CC0 |
 
 `pop.wav`, `cheer.wav`, the `timer_notice*.wav` prompts and the
-`num_*.wav` spoken numbers are not covered by this table (script-synthesized
-or TTS-generated as described above; regenerate with the scripts in
-`scripts/`).
+`num_*.wav` spoken numbers are not covered by this table. They are
+script-synthesized or generated with `edge-tts` (Microsoft online voices,
+see the scripts in `scripts/` to regenerate) and are included as-is in this
+free, non-commercial kids' toy.
 
 ## License
 
