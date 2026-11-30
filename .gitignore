@@ -22,3 +22,6 @@ keystore.properties
 # APK artifacts
 *.apk
 *.aab
+
+# Local agent notes — never upload
+AGENTS.md
